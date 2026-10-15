@@ -1,0 +1,380 @@
+package com.docuwise.app.ui.screens.duplicates
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Divider
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.docuwise.app.DocuWiseApp
+import com.docuwise.app.data.model.DocumentEntity
+import com.docuwise.app.data.model.DuplicateGroupEntity
+import com.docuwise.app.data.model.DuplicateType
+import com.docuwise.app.ui.screens.overview.formatBytes
+import com.docuwise.app.ui.theme.EmeraldDark
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import com.docuwise.app.data.local.DocumentDao
+import kotlinx.coroutines.withContext
+
+@Composable
+fun DuplicatesScreen(
+    documentDao: DocumentDao,
+    onOpenDiffViewer: (List<DocumentEntity>) -> Unit,
+    onOpenQuickLook: (DocumentEntity) -> Unit,
+    onMoveToBin: (DocumentEntity) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+
+    var selectedTabIndex by remember { mutableStateOf(0) } // 0: Exact, 1: Similar
+    var selectedPreset by remember { mutableStateOf("Near") } // Near, Strict, Loose
+
+    val currentType = if (selectedTabIndex == 0) DuplicateType.EXACT else DuplicateType.SIMILAR
+    val duplicateGroups by documentDao.getDuplicateGroups(currentType).collectAsState(initial = emptyList())
+
+    // Tracks documents selected for trashing
+    val selectedDocIds = remember { mutableStateMapOf<Long, Boolean>() }
+    // Cache for group documents
+    val groupDocsMap = remember { mutableStateMapOf<String, List<DocumentEntity>>() }
+
+    LaunchedEffect(duplicateGroups) {
+        withContext(Dispatchers.IO) {
+            duplicateGroups.forEach { group ->
+                val docs = documentDao.getDocumentsByClusterId(group.clusterId)
+                groupDocsMap[group.clusterId] = docs
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Top Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "Duplicates Review",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${duplicateGroups.size} duplicate clusters detected",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                )
+            }
+
+            // Smart Auto-Select Button
+            OutlinedButton(
+                onClick = {
+                    selectedDocIds.clear()
+                    groupDocsMap.values.forEach { docs ->
+                        val sorted = docs.sortedBy { it.lastModified }
+                        // Keep oldest (original), mark newer copies for trashing
+                        sorted.drop(1).forEach { doc ->
+                            selectedDocIds[doc.id] = true
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Auto-Select", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Segmented Tabs: Exact vs Similar
+        TabRow(
+            selectedTabIndex = selectedTabIndex,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = EmeraldDark
+        ) {
+            Tab(
+                selected = selectedTabIndex == 0,
+                onClick = { selectedTabIndex = 0 },
+                text = { Text("Exact Matches (100%)", fontWeight = FontWeight.SemiBold) }
+            )
+            Tab(
+                selected = selectedTabIndex == 1,
+                onClick = { selectedTabIndex = 1 },
+                text = { Text("Similar Files (Revisions)", fontWeight = FontWeight.SemiBold) }
+            )
+        }
+
+        // Preset Chips for Similar Files
+        if (selectedTabIndex == 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Strict (95%)", "Near (90%)", "Loose (80%)").forEach { preset ->
+                    val key = preset.substringBefore(" ")
+                    FilterChip(
+                        selected = selectedPreset == key,
+                        onClick = { selectedPreset = key },
+                        label = { Text(preset, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = EmeraldDark.copy(alpha = 0.15f),
+                            selectedLabelColor = EmeraldDark
+                        )
+                    )
+                }
+            }
+        }
+
+        // Groups List
+        if (duplicateGroups.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No ${if (selectedTabIndex == 0) "exact duplicates" else "similar files"} found.",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(duplicateGroups, key = { it.clusterId }) { group ->
+                    val docs = groupDocsMap[group.clusterId] ?: emptyList()
+                    DuplicateGroupCard(
+                        group = group,
+                        documents = docs,
+                        selectedDocIds = selectedDocIds,
+                        onToggleDoc = { id ->
+                            selectedDocIds[id] = !(selectedDocIds[id] ?: false)
+                        },
+                        onOpenCompare = { onOpenDiffViewer(docs) },
+                        onOpenQuickLook = onOpenQuickLook
+                    )
+                }
+            }
+        }
+
+        // Batch Action Bar
+        val selectedCount = selectedDocIds.count { it.value }
+        if (selectedCount > 0) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shadowElevation = 8.dp,
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$selectedCount files selected",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                groupDocsMap.values.flatten().forEach { doc ->
+                                    if (selectedDocIds[doc.id] == true) {
+                                        onMoveToBin(doc)
+                                    }
+                                }
+                                selectedDocIds.clear()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Move to Bin", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuplicateGroupCard(
+    group: DuplicateGroupEntity,
+    documents: List<DocumentEntity>,
+    selectedDocIds: Map<Long, Boolean>,
+    onToggleDoc: (Long) -> Unit,
+    onOpenCompare: () -> Unit,
+    onOpenQuickLook: (DocumentEntity) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "${group.documentCount} copies • ${formatBytes(group.totalReclaimableBytes)} reclaimable",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = EmeraldDark
+                    )
+                    Text(
+                        text = if (group.type == DuplicateType.EXACT) "Exact 100% SHA-256 match" else "${group.similarityPercentage}% text similarity",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+
+                if (group.type == DuplicateType.SIMILAR && documents.size >= 2) {
+                    OutlinedButton(
+                        onClick = onOpenCompare,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Default.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Compare", fontSize = 11.sp)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // File items in group
+            documents.forEachIndexed { index, doc ->
+                val isSelected = selectedDocIds[doc.id] ?: false
+                val isPrimary = doc.id == group.primaryDocumentId
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onOpenQuickLook(doc) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleDoc(doc.id) },
+                        colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error)
+                    )
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = doc.fileName,
+                                fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isPrimary) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(EmeraldDark.copy(alpha = 0.15f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text("KEEP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = EmeraldDark)
+                                }
+                            }
+                        }
+                        Text(
+                            text = doc.parentFolder,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Text(
+                        text = "${formatBytes(doc.fileSizeBytes)}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+            }
+        }
+    }
+}

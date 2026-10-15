@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">DocuWise</string>
+    <string name="nav_overview">Overview</string>
+    <string name="nav_duplicates">Duplicates</string>
+    <string name="nav_bin">Bin</string>
+    <string name="nav_ai">AI Assistant</string>
+
+    <!-- Categories -->
+    <string name="cat_all">All</string>
+    <string name="cat_finance">Finance</string>
+    <string name="cat_legal">Legal</string>
+    <string name="cat_academics">Notes &amp; Study</string>
+    <string name="cat_personal">Personal &amp; ID</string>
+    <string name="cat_books">Books &amp; Manuals</string>
+    <string name="cat_general">General</string>
+
+    <!-- Scanner Notification -->
+    <string name="scan_notification_channel">DocuWise Scanning</string>
+    <string name="scan_notification_title">Scanning Documents</string>
+    <string name="scan_notification_desc">DocuWise is indexing and hashing PDF files.</string>
+</resources>
