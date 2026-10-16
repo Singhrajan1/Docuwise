@@ -42,3 +42,9 @@ google-services.json
 
 # Temporary crash logs
 last_crash.txt
+
+# Git worktrees for design variations
+worktrees/
+
+# Gemini CLI / Agent settings
+.gemini/
