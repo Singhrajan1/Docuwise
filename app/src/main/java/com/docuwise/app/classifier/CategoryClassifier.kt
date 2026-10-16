@@ -22,7 +22,11 @@ class CategoryClassifier {
         )
 
         private val IDENTITY_FILENAME_REGEX = Regex(
-            """(?i)\b(passport|aadhaar|pan\s*card|voter|driving\s*licen[sc]e|birth\s*cert|degree\s*cert|marksheet|grade\s*card|scorecard|transcript)\b"""
+            """(?i)\b(passport|aadhaar|aadhar|pan\s*card|voter|driving\s*licen[sc]e|birth\s*cert|degree\s*cert|marksheet|grade\s*card|scorecard|transcript)\b"""
+        )
+
+        private val TRAVEL_TICKET_REGEX = Regex(
+            """(?i)\b(flight\s*ticket|train\s*ticket|bus\s*ticket|boarding\s*pass|e[-_]?ticket|eticket|pnr|itinerary|booking\s*confirmation|reservation|event\s*ticket|movie\s*ticket|entry\s*pass)\b"""
         )
 
         private val MEDICAL_FILENAME_REGEX = Regex(
@@ -56,10 +60,14 @@ class CategoryClassifier {
     private val personalKeywords = setOf(
         "resume", "curriculum vitae", "education", "experience", "skills", "projects",
         "github.com", "linkedin.com", "portfolio", "career objective", "professional summary",
-        "passport", "aadhaar", "pan card", "license", "voter id", "driving license",
+        "passport", "aadhaar", "aadhar", "pan card", "license", "voter id", "driving license",
         "birth certificate", "degree certificate", "marksheet", "grade card", "scorecard",
         "hall ticket", "admit card", "blood test", "prescription", "hospital", "patient",
-        "doctor", "clinic", "pathology", "diagnosis", "vaccination", "medical report"
+        "doctor", "clinic", "pathology", "diagnosis", "vaccination", "medical report",
+        // Travel tickets
+        "boarding pass", "boarding", "itinerary", "pnr", "eticket", "e-ticket",
+        "reservation", "booking confirmation", "flight ticket", "train ticket",
+        "bus ticket", "movie ticket", "event ticket", "entry pass"
     )
 
     // Genuine Finance phrases (strict to avoid false positives like "if statement" or "academic credit")
@@ -100,6 +108,10 @@ class CategoryClassifier {
 
         // ── RULE 1: Highest Confidence - Resumes & Identity Documents ──
         if (RESUME_FILENAME_REGEX.containsMatchIn(cleanFileName) || IDENTITY_FILENAME_REGEX.containsMatchIn(cleanFileName)) {
+            return DocumentCategory.PERSONAL
+        }
+        // ── RULE 1b: Travel tickets & boarding passes ──
+        if (TRAVEL_TICKET_REGEX.containsMatchIn(cleanFileName)) {
             return DocumentCategory.PERSONAL
         }
         // Content-based Resume check (skills + education/experience + links)

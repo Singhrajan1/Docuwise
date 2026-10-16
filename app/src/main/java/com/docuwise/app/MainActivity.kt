@@ -182,6 +182,7 @@ fun DocuWiseAppScaffold() {
     val database = remember { DocuWiseApp.getDatabase(context) }
     val documentDao = remember { database.documentDao() }
     val binDao = remember { database.binDao() }
+    val feedbackDao = remember { database.searchFeedbackDao() }
     val scope = rememberCoroutineScope()
 
     val binManager = remember { BinManager(context, binDao, documentDao) }
@@ -265,6 +266,7 @@ fun DocuWiseAppScaffold() {
                 composable(Screen.AiAssistant.route) {
                     AiAssistantScreen(
                         documentDao = documentDao,
+                        feedbackDao = feedbackDao,
                         onOpenQuickLook = { doc ->
                             quickLookTarget = QuickLookTarget.ActiveDoc(doc)
                         }

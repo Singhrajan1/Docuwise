@@ -13,6 +13,7 @@ import com.docuwise.app.data.model.DocumentFormat
 import com.docuwise.app.data.model.DuplicateGroupEntity
 import com.docuwise.app.data.model.DuplicateType
 import com.docuwise.app.data.model.FileRevisionEntity
+import com.docuwise.app.data.model.SearchFeedbackEntity
 
 class Converters {
     @TypeConverter
@@ -57,9 +58,10 @@ class Converters {
         DocumentEntity::class,
         DuplicateGroupEntity::class,
         BinItemEntity::class,
-        FileRevisionEntity::class
+        FileRevisionEntity::class,
+        SearchFeedbackEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -67,6 +69,7 @@ abstract class DocuWiseDatabase : RoomDatabase() {
 
     abstract fun documentDao(): DocumentDao
     abstract fun binDao(): BinDao
+    abstract fun searchFeedbackDao(): SearchFeedbackDao
 
     companion object {
         @Volatile
