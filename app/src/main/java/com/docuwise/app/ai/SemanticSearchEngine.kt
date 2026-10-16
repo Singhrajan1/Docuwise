@@ -11,41 +11,58 @@ data class SemanticSearchResult(
 )
 
 /**
- * High-performance, 100% offline semantic concept expansion & BM25-inspired ranking engine.
- * Allows natural language search queries to match related documents without needing an internet connection.
+ * Intelligent, 100% offline semantic concept expansion & relevance ranking engine.
+ * Strips English query noise/stop-words, enforces word boundaries, applies multi-term coverage boosts,
+ * and matches engineering/academic/career domain concepts accurately.
  */
 class SemanticSearchEngine {
 
     companion object {
-        // Domain concept clusters for offline semantic expansion
+        // Stop words to discard from natural language user queries
+        private val STOP_WORDS = setOf(
+            "a", "about", "above", "after", "again", "all", "am", "an", "and", "any", "are", "as",
+            "at", "be", "because", "been", "before", "being", "below", "between", "both", "but", "by",
+            "can", "could", "did", "do", "does", "doing", "down", "during", "each", "few", "for", "from",
+            "further", "had", "has", "have", "having", "he", "her", "here", "hers", "herself", "him",
+            "himself", "his", "how", "i", "if", "in", "into", "is", "it", "its", "itself", "just", "me",
+            "more", "most", "my", "myself", "no", "nor", "not", "now", "of", "off", "on", "once", "only",
+            "or", "other", "our", "ours", "ourselves", "out", "over", "own", "same", "she", "should", "so",
+            "some", "such", "than", "that", "the", "their", "theirs", "them", "themselves", "then", "there",
+            "these", "they", "this", "those", "through", "to", "too", "under", "until", "up", "very", "was",
+            "we", "were", "what", "when", "where", "which", "while", "who", "whom", "why", "will", "with",
+            "would", "you", "your", "yours", "yourself", "yourselves",
+            // Natural language action verbs
+            "find", "show", "get", "tell", "give", "look", "search", "where", "which", "list", "check"
+        )
+
+        // Expanded domain concept clusters for rich semantic matching
         private val CONCEPT_CLUSTERS = mapOf(
-            DocumentCategory.FINANCE to mapOf(
-                "tax" to listOf("taxes", "w2", "1040", "irs", "deduction", "income", "filing", "refund", "withholding", "revenue"),
-                "invoice" to listOf("bill", "billing", "receipt", "payment", "amount due", "remit", "invoice", "subtotal", "balance due"),
-                "bank" to listOf("statement", "account", "transaction", "deposit", "withdrawal", "checking", "savings", "credit card", "debit"),
-                "salary" to listOf("payroll", "paycheck", "compensation", "earnings", "gross pay", "net pay", "wage", "stipend")
-            ),
-            DocumentCategory.LEGAL to mapOf(
-                "contract" to listOf("agreement", "terms", "conditions", "parties", "hereby", "sign", "signature", "executed", "covenant"),
-                "lease" to listOf("tenant", "landlord", "rent", "rental", "premises", "occupancy", "security deposit", "eviction"),
-                "nda" to listOf("confidential", "non-disclosure", "proprietary", "trade secret", "disclosing party", "receiving party"),
-                "affidavit" to listOf("sworn", "notary", "oath", "testimony", "witness", "jurisdiction", "court")
-            ),
             DocumentCategory.ACADEMICS to mapOf(
-                "lecture" to listOf("slides", "notes", "presentation", "professor", "class", "week", "session", "topic", "overview"),
-                "exam" to listOf("quiz", "test", "midterm", "final", "grades", "solution", "answer key", "score", "rubric"),
-                "homework" to listOf("assignment", "problem set", "due date", "submission", "exercise", "lab", "project"),
-                "syllabus" to listOf("course", "curriculum", "schedule", "readings", "office hours", "prerequisites", "textbook")
+                "exam" to listOf("examination", "midterm", "endterm", "ese", "sem", "semester", "hall ticket", "admit card", "test", "quiz", "marks", "grade", "scorecard", "question paper", "sample paper"),
+                "notes" to listOf("unit", "lecture", "slides", "chapter", "module", "study", "handout", "tutorial", "class notes", "presentation"),
+                "experiment" to listOf("lab", "practical", "manual", "aim", "procedure", "output", "program", "code", "exercise"),
+                "programming" to listOf("java", "python", "c++", "oops", "data structures", "algorithm", "queue", "stack", "tree", "graph", "sorting", "sql", "code"),
+                "software" to listOf("testing", "engineering", "uml", "development", "s/w", "requirements", "bug", "sdlc", "agile"),
+                "networks" to listOf("networking", "ip", "routing", "tcp", "udp", "osi", "protocol", "packet", "switch", "router"),
+                "syllabus" to listOf("curriculum", "course", "subjects", "schedule", "poornima", "university", "faculty", "b.tech", "cse"),
+                "power bi" to listOf("business intelligence", "dashboard", "reporting", "data visualization", "analytics")
             ),
             DocumentCategory.PERSONAL to mapOf(
-                "passport" to listOf("visa", "travel", "nationality", "citizenship", "immigration", "entry", "departure", "consulate"),
-                "identity" to listOf("id card", "license", "driving", "driver", "voter", "birth certificate", "ssn", "social security"),
-                "resume" to listOf("cv", "experience", "education", "skills", "employment", "qualifications", "references")
+                "resume" to listOf("cv", "curriculum vitae", "portfolio", "biodata", "profile", "career", "skills", "experience", "projects", "education"),
+                "identity" to listOf("aadhaar", "pan card", "passport", "driving license", "driver license", "voter id", "birth certificate", "degree certificate", "id card"),
+                "medical" to listOf("prescription", "doctor", "hospital", "clinic", "diagnosis", "patient", "pathology", "blood test", "health", "report")
             ),
-            DocumentCategory.GENERAL to mapOf(
-                "medical" to listOf("doctor", "hospital", "clinic", "prescription", "health", "diagnosis", "patient", "treatment", "pharmacy", "lab report"),
-                "insurance" to listOf("policy", "coverage", "claim", "premium", "deductible", "beneficiary", "underwriter", "insured"),
-                "manual" to listOf("guide", "user manual", "documentation", "instructions", "setup", "specifications", "troubleshooting", "warranty")
+            DocumentCategory.FINANCE to mapOf(
+                "tax" to listOf("taxes", "itr", "gst", "gstin", "form 16", "1040", "w2", "income tax", "tds", "refund", "challan"),
+                "invoice" to listOf("bill", "billing", "receipt", "payment", "amount due", "net payable", "subtotal", "bill of supply"),
+                "salary" to listOf("payslip", "pay slip", "salary slip", "payroll", "earnings", "ctc", "allowance", "remuneration"),
+                "bank" to listOf("bank statement", "account statement", "credit card statement", "transaction", "deposit", "passbook", "cheque")
+            ),
+            DocumentCategory.LEGAL to mapOf(
+                "contract" to listOf("agreement", "nda", "non-disclosure", "lease", "rental agreement", "mou", "terms of service", "privacy policy", "affidavit", "power of attorney")
+            ),
+            DocumentCategory.BOOKS to mapOf(
+                "manual" to listOf("user manual", "user guide", "instruction manual", "handbook", "datasheet", "specification")
             )
         )
     }
@@ -56,14 +73,21 @@ class SemanticSearchEngine {
     fun search(query: String, documents: List<DocumentEntity>): List<SemanticSearchResult> {
         if (query.isBlank()) return emptyList()
 
-        val rawTokens = query.lowercase().split("[\\s,;:.\\-_/]+".toRegex()).filter { it.length >= 2 }
-        if (rawTokens.isEmpty()) return emptyList()
+        // 1. Clean query & strip stop-words
+        val queryTokens = query.lowercase()
+            .split("[^a-zA-Z0-9+#]+".toRegex())
+            .filter { it.length >= 2 && !STOP_WORDS.contains(it) }
 
-        // 1. Expand query tokens with semantic synonyms
+        if (queryTokens.isEmpty()) {
+            // All tokens were noise or stop words; return empty to prevent false matches
+            return emptyList()
+        }
+
+        // 2. Build semantic expansion map (concept -> synonyms)
         val expandedConcepts = mutableSetOf<String>()
-        expandedConcepts.addAll(rawTokens)
+        expandedConcepts.addAll(queryTokens)
 
-        for (token in rawTokens) {
+        for (token in queryTokens) {
             for ((_, cluster) in CONCEPT_CLUSTERS) {
                 for ((rootConcept, synonyms) in cluster) {
                     if (token == rootConcept || synonyms.any { it.contains(token) || token.contains(it) }) {
@@ -74,7 +98,7 @@ class SemanticSearchEngine {
             }
         }
 
-        // 2. Score each document
+        // 3. Score each document
         val scoredResults = mutableListOf<SemanticSearchResult>()
 
         for (doc in documents) {
@@ -84,47 +108,84 @@ class SemanticSearchEngine {
 
             var score = 0.0
             val matchedTerms = mutableSetOf<String>()
+            var matchedTokenCount = 0
 
-            // Direct query token matches
-            for (token in rawTokens) {
-                if (fileNameLower.contains(token)) {
-                    score += 40.0
+            // Direct Query Tokens (Higher weight + Word boundary match)
+            for (token in queryTokens) {
+                var tokenMatched = false
+
+                // Filename exact match
+                if (Regex("""(?i)\b${Regex.escape(token)}\b""").containsMatchIn(fileNameLower)) {
+                    score += 60.0
                     matchedTerms.add(token)
-                }
-                if (textLower.contains(token)) {
-                    score += 25.0
+                    tokenMatched = true
+                } else if (token.length >= 3 && fileNameLower.contains(token)) {
+                    score += 35.0
                     matchedTerms.add(token)
+                    tokenMatched = true
                 }
+
+                // Extracted text exact word match
+                if (Regex("""(?i)\b${Regex.escape(token)}\b""").containsMatchIn(textLower)) {
+                    score += 30.0
+                    matchedTerms.add(token)
+                    tokenMatched = true
+                } else if (token.length >= 4 && textLower.contains(token)) {
+                    score += 15.0
+                    matchedTerms.add(token)
+                    tokenMatched = true
+                }
+
+                // Folder match
                 if (folderLower.contains(token)) {
                     score += 15.0
                     matchedTerms.add(token)
+                    tokenMatched = true
                 }
+
+                if (tokenMatched) matchedTokenCount++
             }
 
-            // Expanded semantic concept matches
+            // Expanded Semantic Concepts (Medium weight)
             for (concept in expandedConcepts) {
-                if (!rawTokens.contains(concept)) {
-                    if (fileNameLower.contains(concept)) {
-                        score += 20.0
-                        matchedTerms.add(concept)
-                    }
-                    if (textLower.contains(concept)) {
-                        score += 12.0
-                        matchedTerms.add(concept)
-                    }
+                if (queryTokens.contains(concept)) continue
+
+                if (Regex("""(?i)\b${Regex.escape(concept)}\b""").containsMatchIn(fileNameLower)) {
+                    score += 30.0
+                    matchedTerms.add(concept)
+                } else if (concept.length >= 4 && fileNameLower.contains(concept)) {
+                    score += 18.0
+                    matchedTerms.add(concept)
+                }
+
+                if (Regex("""(?i)\b${Regex.escape(concept)}\b""").containsMatchIn(textLower)) {
+                    score += 18.0
+                    matchedTerms.add(concept)
                 }
             }
 
-            // Category match boost
-            val categoryMatches = rawTokens.any { token ->
-                doc.category.name.lowercase().contains(token) || doc.category.displayName.lowercase().contains(token)
-            }
-            if (categoryMatches) {
-                score += 20.0
+            // Category Alignment Bonus
+            val categoryName = doc.category.name.lowercase()
+            val categoryDisplay = doc.category.displayName.lowercase()
+            if (queryTokens.any { categoryName.contains(it) || categoryDisplay.contains(it) }) {
+                score += 25.0
             }
 
-            if (score > 0) {
-                val normalizedScore = score.toInt().coerceIn(20, 99)
+            // Multi-Term Coverage Multiplier (Rewards matching all terms in query)
+            if (queryTokens.size >= 2) {
+                val coverageRatio = matchedTokenCount.toFloat() / queryTokens.size
+                if (coverageRatio >= 1.0f) {
+                    score *= 1.8 // Full match multiplier
+                } else if (coverageRatio >= 0.5f) {
+                    score *= 1.2
+                } else {
+                    score *= 0.6 // Penalty if only 1 out of multiple query terms matched
+                }
+            }
+
+            // Threshold: must have meaningful score
+            if (score >= 25.0 && matchedTerms.isNotEmpty()) {
+                val normalizedScore = (score * 1.2).toInt().coerceIn(60, 99)
                 val snippet = generateHighlightedSnippet(doc.extractedTextSnippet ?: doc.fileName, matchedTerms)
                 scoredResults.add(
                     SemanticSearchResult(
@@ -137,15 +198,34 @@ class SemanticSearchEngine {
             }
         }
 
-        // Sort by relevance score descending
         return scoredResults.sortedByDescending { it.relevanceScore }
+    }
+
+    private fun fallbackSubstringSearch(tokens: List<String>, documents: List<DocumentEntity>): List<SemanticSearchResult> {
+        val results = mutableListOf<SemanticSearchResult>()
+        for (doc in documents) {
+            val nameLower = doc.fileName.lowercase()
+            val textLower = (doc.extractedTextSnippet ?: "").lowercase()
+            val matches = tokens.filter { nameLower.contains(it) || textLower.contains(it) }
+            if (matches.isNotEmpty()) {
+                val snippet = generateHighlightedSnippet(doc.extractedTextSnippet ?: doc.fileName, matches.toSet())
+                results.add(
+                    SemanticSearchResult(
+                        document = doc,
+                        relevanceScore = 75,
+                        matchedConcepts = matches,
+                        highlightedSnippet = snippet
+                    )
+                )
+            }
+        }
+        return results
     }
 
     private fun generateHighlightedSnippet(text: String, matchedTerms: Set<String>): String {
         if (text.isBlank()) return "Document matched by title and metadata."
 
-        // Find the earliest sentence containing a matched term
-        val sentences = text.split("(?<=[.!?])\\s+".toRegex()).filter { it.isNotBlank() }
+        val sentences = text.split("(?<=[.!?\n])\\s+".toRegex()).filter { it.isNotBlank() }
         for (sentence in sentences) {
             val sentenceLower = sentence.lowercase()
             if (matchedTerms.any { sentenceLower.contains(it) }) {

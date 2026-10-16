@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -70,26 +72,50 @@ fun DuplicatesScreen(
     documentDao: DocumentDao,
     onOpenDiffViewer: (List<DocumentEntity>) -> Unit,
     onOpenQuickLook: (DocumentEntity) -> Unit,
-    onMoveToBin: (DocumentEntity) -> Unit
+    onMoveToBin: suspend (DocumentEntity) -> Unit
 ) {
     val scope = rememberCoroutineScope()
 
     var selectedTabIndex by remember { mutableStateOf(0) } // 0: Exact, 1: Similar
     var selectedPreset by remember { mutableStateOf("Near") } // Near, Strict, Loose
 
+    // Auto-clean any pre-existing ghost clusters when entering the screen
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            documentDao.purgeGhostDuplicateGroups()
+            documentDao.purgeOrphanDuplicateDocAssociations()
+        }
+    }
+
     val currentType = if (selectedTabIndex == 0) DuplicateType.EXACT else DuplicateType.SIMILAR
     val duplicateGroups by documentDao.getDuplicateGroups(currentType).collectAsState(initial = emptyList())
+    val allDuplicateDocs by documentDao.getAllDuplicateDocuments().collectAsState(initial = emptyList())
 
     // Tracks documents selected for trashing
     val selectedDocIds = remember { mutableStateMapOf<Long, Boolean>() }
-    // Cache for group documents
-    val groupDocsMap = remember { mutableStateMapOf<String, List<DocumentEntity>>() }
 
-    LaunchedEffect(duplicateGroups) {
-        withContext(Dispatchers.IO) {
-            duplicateGroups.forEach { group ->
-                val docs = documentDao.getDocumentsByClusterId(group.clusterId)
-                groupDocsMap[group.clusterId] = docs
+    // Reactive mapping of clusterId to active documents
+    val groupDocsMap = remember(allDuplicateDocs) {
+        allDuplicateDocs.groupBy { it.duplicateClusterId ?: "" }
+    }
+
+    // Filter to ONLY clusters that actually have 2 or more files indexed!
+    // Ghost clusters (0 files) and solitary dissolved clusters (1 file) disappear immediately!
+    val visibleGroups = remember(duplicateGroups, groupDocsMap, selectedTabIndex, selectedPreset) {
+        duplicateGroups.filter { group ->
+            val docs = groupDocsMap[group.clusterId]
+            if (docs == null || docs.size < 2) {
+                false
+            } else if (selectedTabIndex == 1) {
+                val minSimilarity = when (selectedPreset) {
+                    "Strict" -> 95
+                    "Near" -> 90
+                    "Loose" -> 80
+                    else -> 80
+                }
+                group.similarityPercentage >= minSimilarity
+            } else {
+                true
             }
         }
     }
@@ -114,7 +140,7 @@ fun DuplicatesScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${duplicateGroups.size} duplicate clusters detected",
+                    text = "${visibleGroups.size} duplicate clusters detected",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
@@ -124,7 +150,8 @@ fun DuplicatesScreen(
             OutlinedButton(
                 onClick = {
                     selectedDocIds.clear()
-                    groupDocsMap.values.forEach { docs ->
+                    visibleGroups.forEach { group ->
+                        val docs = groupDocsMap[group.clusterId] ?: emptyList()
                         val sorted = docs.sortedBy { it.lastModified }
                         // Keep oldest (original), mark newer copies for trashing
                         sorted.drop(1).forEach { doc ->
@@ -183,7 +210,7 @@ fun DuplicatesScreen(
         }
 
         // Groups List
-        if (duplicateGroups.isEmpty()) {
+        if (visibleGroups.isEmpty()) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -205,7 +232,7 @@ fun DuplicatesScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(duplicateGroups, key = { it.clusterId }) { group ->
+                items(visibleGroups, key = { it.clusterId }) { group ->
                     val docs = groupDocsMap[group.clusterId] ?: emptyList()
                     DuplicateGroupCard(
                         group = group,
@@ -215,7 +242,13 @@ fun DuplicatesScreen(
                             selectedDocIds[id] = !(selectedDocIds[id] ?: false)
                         },
                         onOpenCompare = { onOpenDiffViewer(docs) },
-                        onOpenQuickLook = onOpenQuickLook
+                        onOpenQuickLook = onOpenQuickLook,
+                        onTrashDoc = { doc ->
+                            selectedDocIds.remove(doc.id)
+                            scope.launch {
+                                onMoveToBin(doc)
+                            }
+                        }
                     )
                 }
             }
@@ -245,12 +278,15 @@ fun DuplicatesScreen(
                     Button(
                         onClick = {
                             scope.launch {
-                                groupDocsMap.values.flatten().forEach { doc ->
-                                    if (selectedDocIds[doc.id] == true) {
-                                        onMoveToBin(doc)
-                                    }
-                                }
+                                val docsToTrash = visibleGroups.flatMap { group ->
+                                    groupDocsMap[group.clusterId] ?: emptyList()
+                                }.filter { selectedDocIds[it.id] == true }
+
                                 selectedDocIds.clear()
+
+                                docsToTrash.forEach { doc ->
+                                    onMoveToBin(doc)
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -273,8 +309,15 @@ private fun DuplicateGroupCard(
     selectedDocIds: Map<Long, Boolean>,
     onToggleDoc: (Long) -> Unit,
     onOpenCompare: () -> Unit,
-    onOpenQuickLook: (DocumentEntity) -> Unit
+    onOpenQuickLook: (DocumentEntity) -> Unit,
+    onTrashDoc: (DocumentEntity) -> Unit
 ) {
+    val reclaimableBytes = if (documents.size > 1) {
+        val primaryId = group.primaryDocumentId
+        val nonPrimary = documents.filter { it.id != primaryId }
+        if (nonPrimary.isNotEmpty()) nonPrimary.sumOf { it.fileSizeBytes } else documents.drop(1).sumOf { it.fileSizeBytes }
+    } else 0L
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -290,7 +333,7 @@ private fun DuplicateGroupCard(
             ) {
                 Column {
                     Text(
-                        text = "${group.documentCount} copies • ${formatBytes(group.totalReclaimableBytes)} reclaimable",
+                        text = "${documents.size} copies • ${formatBytes(reclaimableBytes)} reclaimable",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = EmeraldDark
@@ -316,7 +359,7 @@ private fun DuplicateGroupCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(8.dp))
 
             // File items in group
@@ -329,7 +372,7 @@ private fun DuplicateGroupCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onOpenQuickLook(doc) }
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
@@ -369,10 +412,24 @@ private fun DuplicateGroupCard(
                     }
 
                     Text(
-                        text = "${formatBytes(doc.fileSizeBytes)}",
+                        text = formatBytes(doc.fileSizeBytes),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     )
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = { onTrashDoc(doc) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Move to Bin",
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

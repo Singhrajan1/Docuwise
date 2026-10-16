@@ -74,6 +74,24 @@ interface DocumentDao {
     @Query("UPDATE documents SET duplicateClusterId = NULL, isExactDuplicate = 0, isSimilarDuplicate = 0, similarityScore = 0")
     suspend fun resetDuplicateAssociations()
 
+    @Query("SELECT * FROM documents WHERE duplicateClusterId IS NOT NULL")
+    fun getAllDuplicateDocuments(): Flow<List<DocumentEntity>>
+
+    @Query("DELETE FROM duplicate_groups WHERE clusterId = :clusterId")
+    suspend fun deleteDuplicateGroupByClusterId(clusterId: String)
+
+    @Query("UPDATE duplicate_groups SET documentCount = :count, primaryDocumentId = :primaryDocId, totalReclaimableBytes = :reclaimableBytes WHERE clusterId = :clusterId")
+    suspend fun updateDuplicateGroupStats(clusterId: String, count: Int, primaryDocId: Long, reclaimableBytes: Long)
+
+    @Query("UPDATE documents SET duplicateClusterId = NULL, isExactDuplicate = 0, isSimilarDuplicate = 0, similarityScore = 0 WHERE id = :documentId")
+    suspend fun clearDuplicateAssociationForDocument(documentId: Long)
+
+    @Query("DELETE FROM duplicate_groups WHERE clusterId NOT IN (SELECT duplicateClusterId FROM documents WHERE duplicateClusterId IS NOT NULL GROUP BY duplicateClusterId HAVING COUNT(*) >= 2)")
+    suspend fun purgeGhostDuplicateGroups()
+
+    @Query("UPDATE documents SET duplicateClusterId = NULL, isExactDuplicate = 0, isSimilarDuplicate = 0, similarityScore = 0 WHERE duplicateClusterId IS NOT NULL AND duplicateClusterId NOT IN (SELECT clusterId FROM duplicate_groups)")
+    suspend fun purgeOrphanDuplicateDocAssociations()
+
     // --- Revision Tracking Queries ---
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFileRevision(revision: com.docuwise.app.data.model.FileRevisionEntity): Long

@@ -32,9 +32,12 @@ class BinManager(
 
     suspend fun moveToBin(document: DocumentEntity): Boolean = withContext(Dispatchers.IO) {
         try {
+            val clusterId = document.duplicateClusterId ?: documentDao.getDocumentById(document.id)?.duplicateClusterId
+
             val sourceFile = File(document.absolutePath)
             if (!sourceFile.exists()) {
                 documentDao.deleteDocumentById(document.id)
+                handleDuplicateClusterAfterDelete(clusterId)
                 return@withContext false
             }
 
@@ -64,6 +67,10 @@ class BinManager(
 
                 // Remove from Active Documents Table
                 documentDao.deleteDocumentById(document.id)
+
+                // Maintain Duplicate Cluster & Dissolve if < 2 copies left
+                handleDuplicateClusterAfterDelete(clusterId)
+
                 true
             } else {
                 false
@@ -71,6 +78,30 @@ class BinManager(
         } catch (e: Exception) {
             e.printStackTrace()
             false
+        }
+    }
+
+    private suspend fun handleDuplicateClusterAfterDelete(clusterId: String?) {
+        if (clusterId.isNullOrBlank()) return
+        val remainingDocs = documentDao.getDocumentsByClusterId(clusterId)
+        if (remainingDocs.size <= 1) {
+            // Cluster dissolved: delete group record completely
+            documentDao.deleteDuplicateGroupByClusterId(clusterId)
+            // If 1 solitary file left, it is no longer a duplicate
+            if (remainingDocs.size == 1) {
+                documentDao.clearDuplicateAssociationForDocument(remainingDocs[0].id)
+            }
+        } else {
+            // 2 or more files still exist: recalculate primary and reclaimable storage
+            val sorted = remainingDocs.sortedBy { it.lastModified }
+            val newPrimary = sorted.first()
+            val newReclaimableBytes = sorted.drop(1).sumOf { it.fileSizeBytes }
+            documentDao.updateDuplicateGroupStats(
+                clusterId = clusterId,
+                count = remainingDocs.size,
+                primaryDocId = newPrimary.id,
+                reclaimableBytes = newReclaimableBytes
+            )
         }
     }
 

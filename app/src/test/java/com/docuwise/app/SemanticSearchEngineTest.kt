@@ -39,10 +39,25 @@ class SemanticSearchEngineTest {
         assertTrue(taxResults.isNotEmpty())
         assertEquals(1L, taxResults.first().document.id)
 
-        // Searching for "exam" should find doc2
-        val examResults = engine.search("exam", documents)
-        assertTrue(examResults.isNotEmpty())
-        assertEquals(2L, examResults.first().document.id)
+        // Natural language query with stop words should still find doc2
+        val nlResults = engine.search("where are my lecture notes for the exam", documents)
+        assertTrue(nlResults.isNotEmpty())
+        assertEquals(2L, nlResults.first().document.id)
+    }
+
+    @Test
+    fun testStopWordsDoNotMatchUnrelatedDocuments() {
+        val doc1 = DocumentEntity(
+            id = 1,
+            absolutePath = "/storage/emulated/0/Download/FileA.pdf",
+            fileName = "FileA.pdf",
+            parentFolder = "/storage/emulated/0/Download",
+            fileSizeBytes = 50000,
+            extractedTextSnippet = "This is a document in a folder on the disk with some content"
+        )
+        // Searching for pure stop words should return empty
+        val results = engine.search("what is in the and of", listOf(doc1))
+        assertTrue(results.isEmpty())
     }
 
     @Test

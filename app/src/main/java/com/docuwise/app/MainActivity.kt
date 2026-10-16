@@ -27,8 +27,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.docuwise.app.data.local.DatabaseReindexer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -194,6 +196,11 @@ fun DocuWiseAppScaffold() {
     // Vertical Split Diff Viewer Overlay State
     var diffViewerDocs by remember { mutableStateOf<List<DocumentEntity>?>(null) }
 
+    // Automatically reclassify existing files and enrich text snippets in background
+    LaunchedEffect(Unit) {
+        DatabaseReindexer.reclassifyAndEnrich(documentDao)
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
@@ -240,7 +247,7 @@ fun DocuWiseAppScaffold() {
                             quickLookTarget = QuickLookTarget.ActiveDoc(doc)
                         },
                         onMoveToBin = { doc ->
-                            scope.launch { binManager.moveToBin(doc) }
+                            binManager.moveToBin(doc)
                         }
                     )
                 }
@@ -278,6 +285,7 @@ fun DocuWiseAppScaffold() {
                         onDismiss = { quickLookTarget = null },
                         onContextAction = {
                             scope.launch { binManager.moveToBin(target.doc) }
+                            quickLookTarget = null
                         }
                     )
                 }
@@ -290,6 +298,7 @@ fun DocuWiseAppScaffold() {
                         onDismiss = { quickLookTarget = null },
                         onContextAction = {
                             scope.launch { binManager.restoreFromBin(target.item) }
+                            quickLookTarget = null
                         }
                     )
                 }
@@ -303,6 +312,12 @@ fun DocuWiseAppScaffold() {
                 onClose = { diffViewerDocs = null },
                 onTrashDocument = { doc ->
                     scope.launch { binManager.moveToBin(doc) }
+                    val remaining = diffViewerDocs?.filter { it.id != doc.id } ?: emptyList()
+                    if (remaining.size < 2) {
+                        diffViewerDocs = null
+                    } else {
+                        diffViewerDocs = remaining
+                    }
                 }
             )
         }

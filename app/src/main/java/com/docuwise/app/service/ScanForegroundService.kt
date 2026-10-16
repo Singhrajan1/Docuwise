@@ -159,7 +159,7 @@ class ScanForegroundService : Service() {
                             sparseHash = sparseHash,
                             fullSha256 = null, // Computed progressively in duplicate stage
                             minHashSignature = minHashSig,
-                            extractedTextSnippet = text.take(500),
+                            extractedTextSnippet = text.take(8000),
                             isScanned = isScanned,
                             lastModified = file.lastModified(),
                             indexedAt = System.currentTimeMillis(),
