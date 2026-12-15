@@ -90,8 +90,8 @@ class PdfPageLoader(
                 pageCount = renderer!!.pageCount
                 isInitialized = true
                 true
-            } catch (e: Exception) {
-                errorMessage = e.localizedMessage ?: "Failed to open PDF"
+            } catch (t: Throwable) {
+                errorMessage = t.localizedMessage ?: "Failed to open PDF"
                 false
             }
         }
@@ -123,8 +123,12 @@ class PdfPageLoader(
                     lruCache.put(pageIndex, bitmap)
                     bitmap
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (t: Throwable) {
+                if (t is OutOfMemoryError) {
+                    lruCache.evictAll()
+                    System.gc()
+                }
+                t.printStackTrace()
                 null
             }
         }

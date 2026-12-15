@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.docuwise.app.ui.theme.EmeraldDark
+import com.docuwise.app.ui.theme.EmeraldLight
 import com.docuwise.app.ui.theme.EmeraldPrimary
 
 @Composable
@@ -83,11 +84,11 @@ private fun WhatsAppNavItem(
     onClick: () -> Unit
 ) {
     val pillColor by animateColorAsState(
-        targetValue = if (isSelected) EmeraldPrimary.copy(alpha = 0.18f) else Color.Transparent,
+        targetValue = if (isSelected) EmeraldPrimary.copy(alpha = 0.28f) else Color.Transparent,
         label = "pillColor"
     )
     val iconColor by animateColorAsState(
-        targetValue = if (isSelected) EmeraldDark else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+        targetValue = if (isSelected) EmeraldLight else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
         label = "iconColor"
     )
 
@@ -140,7 +141,7 @@ private fun WhatsAppNavItem(
             text = screen.title,
             fontSize = 12.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected) EmeraldDark else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+            color = if (isSelected) EmeraldLight else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             modifier = Modifier.padding(top = 2.dp)
         )
     }

@@ -17,16 +17,16 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = EmeraldPrimary,
+    primary = EmeraldLight,
     onPrimary = Color.Black,
-    primaryContainer = EmeraldDark,
-    onPrimaryContainer = Color.White,
-    secondary = EmeraldLight,
+    primaryContainer = EmeraldContainer,
+    onPrimaryContainer = OnEmeraldContainer,
+    secondary = ElectricCyan,
     onSecondary = Color.Black,
     background = CharcoalDark,
     surface = CharcoalSurface,
-    onBackground = Color(0xFFE9EDEF),
-    onSurface = Color(0xFFE9EDEF)
+    onBackground = Color(0xFFFAFAFA),
+    onSurface = Color(0xFFFAFAFA)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -38,8 +38,8 @@ private val LightColorScheme = lightColorScheme(
     onSecondary = Color.White,
     background = SlateBackgroundLight,
     surface = SlateSurfaceLight,
-    onBackground = Color(0xFF111B21),
-    onSurface = Color(0xFF111B21)
+    onBackground = Color(0xFF09090B),
+    onSurface = Color(0xFF09090B)
 )
 
 @Composable

@@ -1,5 +1,6 @@
 package com.docuwise.app.ui.screens.duplicates
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,8 +61,11 @@ import com.docuwise.app.DocuWiseApp
 import com.docuwise.app.data.model.DocumentEntity
 import com.docuwise.app.data.model.DuplicateGroupEntity
 import com.docuwise.app.data.model.DuplicateType
+import androidx.compose.ui.graphics.Color
 import com.docuwise.app.ui.screens.overview.formatBytes
 import com.docuwise.app.ui.theme.EmeraldDark
+import com.docuwise.app.ui.theme.EmeraldLight
+import com.docuwise.app.ui.theme.EmeraldPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.docuwise.app.data.local.DocumentDao
@@ -172,7 +176,7 @@ fun DuplicatesScreen(
         TabRow(
             selectedTabIndex = selectedTabIndex,
             containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = EmeraldDark
+            contentColor = EmeraldLight
         ) {
             Tab(
                 selected = selectedTabIndex == 0,
@@ -201,8 +205,8 @@ fun DuplicatesScreen(
                         onClick = { selectedPreset = key },
                         label = { Text(preset, fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = EmeraldDark.copy(alpha = 0.15f),
-                            selectedLabelColor = EmeraldDark
+                            selectedContainerColor = EmeraldPrimary.copy(alpha = 0.25f),
+                            selectedLabelColor = EmeraldLight
                         )
                     )
                 }
@@ -320,9 +324,10 @@ private fun DuplicateGroupCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, Color(0xFF27272A)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             // Header
@@ -336,7 +341,7 @@ private fun DuplicateGroupCard(
                         text = "${documents.size} copies • ${formatBytes(reclaimableBytes)} reclaimable",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = EmeraldDark
+                        color = EmeraldLight
                     )
                     Text(
                         text = if (group.type == DuplicateType.EXACT) "Exact 100% SHA-256 match" else "${group.similarityPercentage}% text similarity",
@@ -395,10 +400,10 @@ private fun DuplicateGroupCard(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(EmeraldDark.copy(alpha = 0.15f))
+                                        .background(EmeraldPrimary.copy(alpha = 0.25f))
                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                 ) {
-                                    Text("KEEP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = EmeraldDark)
+                                    Text("KEEP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
                                 }
                             }
                         }

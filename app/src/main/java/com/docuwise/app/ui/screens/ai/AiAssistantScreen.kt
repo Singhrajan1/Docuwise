@@ -73,7 +73,9 @@ import com.docuwise.app.ui.components.AiSummaryModal
 import com.docuwise.app.ui.components.RevisionHistoryModal
 import com.docuwise.app.ui.screens.overview.formatBytes
 import com.docuwise.app.ui.screens.overview.getCategoryColor
+import androidx.compose.foundation.BorderStroke
 import com.docuwise.app.ui.theme.EmeraldDark
+import com.docuwise.app.ui.theme.EmeraldLight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -203,11 +205,13 @@ fun AiAssistantScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = EmeraldDark,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                focusedBorderColor = EmeraldLight,
+                unfocusedBorderColor = Color(0xFF27272A),
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface
             )
         )
 
@@ -433,9 +437,10 @@ private fun SearchResultCard(
                 onClick = {},
                 onLongClick = { showFeedbackDialog = true }
             ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, Color(0xFF27272A)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier

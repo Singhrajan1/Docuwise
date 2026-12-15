@@ -39,21 +39,26 @@ object DatabaseReindexer {
                 if ((doc.extractedTextSnippet?.length ?: 0) <= 500) {
                     val file = File(doc.absolutePath)
                     if (file.exists()) {
-                        val text = parser.extractText(file, maxPages = 30)
-                        if (text.isNotBlank()) {
-                            val finalCat = if (!doc.userCategoryOverride) classifier.classify(file, text, doc.pageCount) else doc.category
-                            documentDao.updateDocument(
-                                doc.copy(
-                                    category = finalCat,
-                                    extractedTextSnippet = text.take(8000)
+                        try {
+                            val text = parser.extractText(file, maxPages = 20)
+                            if (text.isNotBlank()) {
+                                val finalCat = if (!doc.userCategoryOverride) classifier.classify(file, text, doc.pageCount) else doc.category
+                                documentDao.updateDocument(
+                                    doc.copy(
+                                        category = finalCat,
+                                        extractedTextSnippet = text.take(8000)
+                                    )
                                 )
-                            )
+                            }
+                        } catch (t: Throwable) {
+                            if (t is OutOfMemoryError) System.gc()
                         }
                     }
                 }
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (t: Throwable) {
+            if (t is OutOfMemoryError) System.gc()
+            t.printStackTrace()
         }
     }
 }
